@@ -4,9 +4,9 @@ Android-Dateiinstaller für die **Redmi Watch 6 / Watch 6 NFC (M2523W1)**, globa
 
 ## Android installieren und koppeln
 
-1. In GitHub unter **Actions → Android Watch 6 APK** einen erfolgreichen Lauf öffnen, das Artefakt **codex-watch6-android** herunterladen und entpacken. Die APK ist debug-signiert. Für Updates aus verschiedenen CI-Läufen kann Android wegen eines wechselnden Debug-Schlüssels eine Neuinstallation verlangen.
+1. Das GitHub-Actions-Artefakt **codex-watch6-android** herunterladen, entpacken und die APK installieren. Die APK ist debug-signiert. Weitere APKs entstehen unter **Actions → Android Watch 6 APK**. Für Updates aus verschiedenen CI-Läufen kann Android wegen eines wechselnden Debug-Schlüssels eine Neuinstallation verlangen. [Geprüftes APK-Artefakt](https://github.com/lolleon150705-sys/Codex-watch-/actions/runs/46993822134/artifacts/15666918286)
 2. Die bestehende Kopplung in Mi Fitness behalten. Mi Fitness nach der Synchronisierung auf dem Android-Telefon zwangsbeenden, damit die App die Bluetooth-Verbindung freigibt. Die Uhr gekoppelt lassen und nicht zurücksetzen.
-3. **Codex Watch 6** öffnen, den Zugriff auf Geräte in der Nähe erlauben und über **+** die `Redmi Watch 6` bzw. `Redmi Watch 6 NFC` wählen. Den 16-Byte-Auth-Key dieser Uhr ausschließlich im lokalen Kopplungsdialog eingeben. Dafür werden 32 Hex-Zeichen benötigt. Beim Hinweis zur bestehenden Bindung kannst du im Kopplungsdialog fortfahren. Falls Mi Fitness den lokalen Key nicht anzeigt und er dir nicht bereits vorliegt, ist die Gadgetbridge-Kopplung noch nicht möglich. Der Installer verwendet keinen Xiaomi-Login. [Gadgetbridge-Hinweise zum Auth-Key](https://gadgetbridge.org/basics/pairing/huami-xiaomi-server/)
+3. **Codex Watch 6** über das Gadgetbridge-Symbol im Launcher öffnen, den Zugriff auf Geräte in der Nähe erlauben und über **+** die `Redmi Watch 6` bzw. `Redmi Watch 6 NFC` wählen. Den 16-Byte-Auth-Key dieser Uhr ausschließlich im lokalen Kopplungsdialog eingeben. Dafür werden 32 Hex-Zeichen benötigt. Beim Hinweis zur bestehenden Bindung kannst du im Kopplungsdialog fortfahren. Falls Mi Fitness den lokalen Key nicht anzeigt und er dir nicht bereits vorliegt, ist die Gadgetbridge-Kopplung noch nicht möglich. Der Installer verwendet keinen Xiaomi-Login. [Gadgetbridge-Hinweise zum Auth-Key](https://gadgetbridge.org/basics/pairing/huami-xiaomi-server/)
 
 ## Watchface und Quick-App importieren
 
@@ -20,8 +20,9 @@ Verwende nur Dateien, die für die Standard-Watch-6 oder Watch 6 NFC erstellt wu
 | Prüfung | Stand |
 | --- | --- |
 | Upstream-Quelle und Watch-6-Erkennung | Der gepinnte Release-Commit enthält die Erkennung beider Bluetooth-Gerätenamen sowie die Übertragungsdienste für Watchfaces und RPK. |
-| Cloud-Build und Unit-Tests | Die Abhängigkeitsauflösung in der Cloud wurde durch HTTP 403 für `jitpack.io` blockiert. |
-| Android-Emulator | Ein Starttest der APK steht aus. Ein Android-Emulator kann die Oberfläche prüfen, aber nicht die Xiaomi-Firmware und deren Bluetooth-Protokoll. |
+| GitHub Actions | Xiaomi-Unit-Tests, APK-Build und Prüfung der APK-Signatur, Paketkennung sowie Internetberechtigung bestanden. [Build-Lauf](https://github.com/lolleon150705-sys/Codex-watch-/actions/runs/46993822134) |
+| Cloud-Build | JDK, Gradle und Android-SDK geprüft. Die Abhängigkeitsauflösung wurde durch HTTP 403 für `jitpack.io` blockiert. |
+| Android-15-Emulator | APK-Installation erfolgreich. Android meldete den Startversuch als erfolgreich. Ein ANR-Dialog der Systemoberfläche blockierte die Kontrolle des App-Fensters. [Emulator-Lauf](https://github.com/lolleon150705-sys/Codex-watch-/actions/runs/46997426938) |
 | Redmi Watch 6, Firmware `3.200.085` | Kopplung, Anzeige eines importierten Zifferblatts und Start einer installierten Quick-App stehen auf der echten Uhr aus. |
 
 AstroBox-NG stellt öffentlich Protokollmodule bereit, führt das Android-Tauri-App-Modul aber als privat. Die Mi-Fitness-Mod und Notify sind keine quelloffenen Build-Grundlagen. Ein eigener Protokoll-Client wäre ein zusätzlicher Implementierungsweg, wenn der vorhandene Gadgetbridge-Transport auf der Ziel-Firmware scheitert. [AstroBox-NG Modulübersicht](https://github.com/AstralSightStudios/AstroBox-NG/blob/4d2e9324d6dbadb45d24b3d62f597096208067df/repos.xml)
