@@ -1,0 +1,106 @@
+name: Android Watch 6 emulator smoke test
+
+on:
+  workflow_dispatch:
+    inputs:
+      apk_run_id:
+        description: Run ID of a successful Android Watch 6 APK build
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  launch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: codex-watch6-android
+          run-id: ${{ inputs.apk_run_id }}
+          github-token: ${{ github.token }}
+          path: apk
+      - name: Install Android 15 emulator
+        shell: bash
+        run: |
+          sdk_root="$RUNNER_TEMP/watch6-emulator-sdk"
+          archive="$RUNNER_TEMP/commandlinetools-linux-13114758_latest.zip"
+          curl --fail --silent --show-error --location --retry 2 \
+            https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip -o "$archive"
+          printf '%s  %s\n' 5fdcc763663eefb86a5b8879697aa6088b041e70 "$archive" | sha1sum -c
+          mkdir -p "$sdk_root/cmdline-tools"
+          unzip -q "$archive" -d "$sdk_root/cmdline-tools"
+          sdk_tools="$sdk_root/cmdline-tools/cmdline-tools/bin"
+          (
+            set +o pipefail
+            yes | "$sdk_tools/sdkmanager" --sdk_root="$sdk_root" \
+              platform-tools emulator 'system-images;android-35;default;x86_64'
+          )
+          export ANDROID_HOME="$sdk_root" ANDROID_SDK_ROOT="$sdk_root"
+          printf 'no\n' | "$sdk_tools/avdmanager" create avd --name Watch6Smoke \
+            --package 'system-images;android-35;default;x86_64'
+          printf '%s\n' "ANDROID_HOME=$sdk_root" "ANDROID_SDK_ROOT=$sdk_root" >> "$GITHUB_ENV"
+      - name: Install APK and verify foreground launch
+        shell: bash
+        run: |
+          shopt -s nullglob
+          apks=(apk/*.apk)
+          test "${#apks[@]}" -eq 1
+          package=nodomain.freeyourgadget.gadgetbridge.watch6
+          adb_path="$ANDROID_HOME/platform-tools/adb"
+          adb=("$adb_path" -s emulator-5554)
+          "$adb_path" start-server
+          accel=on
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            accel=off
+            export ANDROID_I_WANT_MY_TCG=yes
+          fi
+          "$ANDROID_HOME/emulator/emulator" @Watch6Smoke -port 5554 -accel "$accel" \
+            -no-window -no-audio -no-snapshot -no-boot-anim -no-metrics -gpu swiftshader_indirect \
+            > "$RUNNER_TEMP/watch6-emulator.log" 2>&1 &
+          emulator_pid=$!
+          trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
+          booted=false
+          for _ in {1..120}; do
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then
+              tail -30 "$RUNNER_TEMP/watch6-emulator.log"
+              echo '::error::Android emulator exited during boot.'
+              exit 1
+            fi
+            if [[ $(timeout 10 "${adb[@]}" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true) == 1 ]]; then
+              booted=true
+              break
+            fi
+            sleep 5
+          done
+          if [[ "$booted" != true ]]; then
+            echo '::error::Android emulator did not finish booting.'
+            exit 1
+          fi
+          test "$("${adb[@]}" shell getprop ro.build.version.sdk | tr -d '\r')" = 35
+          "${adb[@]}" shell input keyevent 82
+          "${adb[@]}" install "${apks[0]}"
+          "${adb[@]}" shell pm path "$package" | grep '^package:'
+          launcher=$("${adb[@]}" shell cmd package resolve-activity --brief -a android.intent.action.MAIN \
+            -c android.intent.category.LAUNCHER "$package" | tr -d '\r' | tail -1)
+          [[ "$launcher" == "$package/"* ]]
+          "${adb[@]}" shell am start -W -n "$launcher" | tee "$RUNNER_TEMP/watch6-launch.log"
+          grep '^Status: ok' "$RUNNER_TEMP/watch6-launch.log"
+          for _ in {1..10}; do
+            resumed=$("${adb[@]}" shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' || true)
+            if [[ "$resumed" == *"$package/"* ]]; then
+              echo '::notice::The Watch 6 APK installed on Android 15 and its activity reached the foreground.'
+              echo 'The Watch 6 APK installed on Android 15 and its activity reached the foreground.' >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo '::error::The Watch 6 app did not reach the foreground after launch.'
+          exit 1
