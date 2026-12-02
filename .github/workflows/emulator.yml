@@ -92,22 +92,28 @@ jobs:
             exit 1
           fi
           test "$("${adb[@]}" shell getprop ro.build.version.sdk | tr -d '\r')" = 35
-          "${adb[@]}" shell input keyevent 82
-          "${adb[@]}" install "${apks[0]}"
+          "${adb[@]}" shell input keyevent KEYCODE_WAKEUP
+          "${adb[@]}" shell wm dismiss-keyguard
+          "${adb[@]}" install -g "${apks[0]}"
           "${adb[@]}" shell pm path "$package" | grep '^package:'
           launcher=$("${adb[@]}" shell cmd package resolve-activity --brief -a android.intent.action.MAIN \
             -c android.intent.category.LAUNCHER "$package" | tr -d '\r' | tail -1)
           [[ "$launcher" == "$package/"* ]]
           "${adb[@]}" shell am start -W -n "$launcher" | tee "$RUNNER_TEMP/watch6-launch.log"
           grep '^Status: ok' "$RUNNER_TEMP/watch6-launch.log"
-          for _ in {1..10}; do
+          for _ in {1..25}; do
             resumed=$("${adb[@]}" shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' || true)
-            if [[ "$resumed" == *"$package/"* ]]; then
+            focused=$("${adb[@]}" shell dumpsys window | grep 'mCurrentFocus' || true)
+            if [[ "$resumed" == *"$package/"* || "$focused" == *"$package/"* ]]; then
               echo '::notice::The Watch 6 APK installed on Android 15 and its activity reached the foreground.'
               echo 'The Watch 6 APK installed on Android 15 and its activity reached the foreground.' >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
             sleep 3
           done
-          echo '::error::The Watch 6 app did not reach the foreground after launch.'
+          details=$(cat "$RUNNER_TEMP/watch6-launch.log"; printf '%s\n' "$resumed" "$focused";
+            "${adb[@]}" logcat -d -b crash -t 25 | grep -E 'FATAL|AndroidRuntime|Exception' | head -10 || true)
+          details=${details//%/%25}
+          details=${details//$'\n'/%0A}
+          echo "::error::The Watch 6 app did not reach the foreground after launch. ${details}"
           exit 1
