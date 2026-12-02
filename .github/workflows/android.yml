@@ -1,0 +1,43 @@
+name: Android Watch 6 APK
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Android SDK packages
+        run: sdkmanager 'platforms;android-37.0' 'build-tools;36.0.0'
+      - name: Prepare Gadgetbridge source
+        run: ./scripts/prepare-gadgetbridge.sh
+      - name: Test Xiaomi file imports and build APK
+        working-directory: .build/gadgetbridge
+        run: |
+          ./gradlew --no-daemon :app:testMainlineDebugUnitTest \
+            --tests '*BluetoothNameTest' \
+            --tests '*XiaomiFWHelperTest' \
+            --tests '*XiaomiInstallHandlerTest' \
+            --tests '*XiaomiRpkServiceTest' \
+            --tests '*XiaomiSppProtocolV2Test' \
+            :app:assembleMainlineDebug
+      - name: Upload APK
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: codex-watch6-android
+          path: .build/gadgetbridge/app/build/outputs/apk/mainline/debug/*.apk
+          if-no-files-found: error
+          include-hidden-files: true
