@@ -44,9 +44,13 @@ jobs:
               platform-tools emulator 'system-images;android-35;default;x86_64'
           )
           export ANDROID_HOME="$sdk_root" ANDROID_SDK_ROOT="$sdk_root"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/watch6-avds"
+          mkdir -p "$ANDROID_AVD_HOME"
           printf 'no\n' | "$sdk_tools/avdmanager" create avd --name Watch6Smoke \
             --package 'system-images;android-35;default;x86_64'
-          printf '%s\n' "ANDROID_HOME=$sdk_root" "ANDROID_SDK_ROOT=$sdk_root" >> "$GITHUB_ENV"
+          test -r "$ANDROID_AVD_HOME/Watch6Smoke.ini"
+          printf '%s\n' "ANDROID_HOME=$sdk_root" "ANDROID_SDK_ROOT=$sdk_root" \
+            "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
       - name: Install APK and verify foreground launch
         shell: bash
         run: |
