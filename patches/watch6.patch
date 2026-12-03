@@ -1,7 +1,16 @@
 diff --git a/app/build.gradle b/app/build.gradle
-index b73ef7d..5c2b901 100644
+index b73ef7d..707a109 100644
 --- a/app/build.gradle
 +++ b/app/build.gradle
+@@ -144,7 +144,7 @@ android {
+ 
+         // Note: always bump BOTH versionCode and versionName!
+         versionName "2026.11.1"
+-        versionCode 257
++        versionCode 258
+         vectorDrawables.useSupportLibrary = true
+         buildConfigField "String", "GIT_HASH_SHORT", "\"${getGitHashShort()}\""
+         buildConfigField "String", "GIT_DIRTY_STATUS", "\"${getGitDirtyFlag()}\""
 @@ -169,8 +169,8 @@ android {
              getIsDefault().set(true)
              // the default build product flavor
@@ -9,7 +18,7 @@ index b73ef7d..5c2b901 100644
 -            //applicationIdSuffix ""
 -            //versionNameSuffix ""
 +            applicationIdSuffix ".watch6"
-+            versionNameSuffix "-watch6"
++            versionNameSuffix "-watch6.2"
          }
  
          banglejs {
@@ -27,32 +36,209 @@ index 3ab84c7..9b23bfe 100644
      <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
          android:maxSdkVersion="32" />
      <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+diff --git a/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/activities/AuthKeyActivity.kt b/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/activities/AuthKeyActivity.kt
+index 3662c4f..902b124 100644
+--- a/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/activities/AuthKeyActivity.kt
++++ b/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/activities/AuthKeyActivity.kt
+@@ -6,6 +6,7 @@ import android.os.Bundle
+ import android.view.Menu
+ import android.view.MenuItem
+ import android.view.View
++import android.text.method.PasswordTransformationMethod
+ import android.widget.Toast
+ import androidx.core.content.edit
+ import androidx.core.net.toUri
+@@ -13,6 +14,7 @@ import nodomain.freeyourgadget.gadgetbridge.GBApplication
+ import nodomain.freeyourgadget.gadgetbridge.R
+ import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsPreferenceConst
+ import nodomain.freeyourgadget.gadgetbridge.databinding.ActivityAuthKeyBinding
++import nodomain.freeyourgadget.gadgetbridge.devices.xiaomi.watches.RedmiWatch6Coordinator
+ import nodomain.freeyourgadget.gadgetbridge.devices.DeviceCoordinator
+ import nodomain.freeyourgadget.gadgetbridge.impl.GBDeviceCandidate
+ import nodomain.freeyourgadget.gadgetbridge.util.DeviceHelper
+@@ -47,6 +49,12 @@ class AuthKeyActivity : AbstractGBActivity() {
+             deviceCandidate?.name ?: getString(R.string.devicetype_unknown)
+         )
+ 
++        val watch6 = coordinator is RedmiWatch6Coordinator
++        if (watch6) {
++            binding.authKeyEditText.transformationMethod = PasswordTransformationMethod.getInstance()
++            binding.authKeyInputLayout.helperText = getString(R.string.watch6_auth_key_format)
++        }
++
+         // Some devices need a second credential alongside the auth key - eg. Wear OS watches,
+         // which will not complete the handshake without the identity of the paired phone.
+         secondaryAuthKeyPref = coordinator?.secondaryAuthKeyPref
+@@ -111,7 +119,9 @@ class AuthKeyActivity : AbstractGBActivity() {
+                 setResult(RESULT_OK, resultIntent)
+                 finish()
+             } else {
+-                binding.authKeyInputLayout.error = getString(R.string.invalid_auth_key_message)
++                binding.authKeyInputLayout.error = getString(
++                    if (watch6) R.string.watch6_auth_key_format else R.string.invalid_auth_key_message
++                )
+             }
+         }
+     }
+diff --git a/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/activities/OpenFwAppInstallerActivity.java b/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/activities/OpenFwAppInstallerActivity.java
+index 09c200f..066764d 100644
+--- a/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/activities/OpenFwAppInstallerActivity.java
++++ b/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/activities/OpenFwAppInstallerActivity.java
+@@ -29,12 +29,14 @@ import java.util.List;
+ 
+ import nodomain.freeyourgadget.gadgetbridge.R;
+ import nodomain.freeyourgadget.gadgetbridge.activities.install.InstallLauncher;
++import nodomain.freeyourgadget.gadgetbridge.devices.xiaomi.watches.RedmiWatch6Coordinator;
+ import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
+ 
+ public class OpenFwAppInstallerActivity extends AbstractGBActivity {
+     private static final int READ_REQUEST_CODE = 42;
+     private TextView label;
+     private GBDevice device;
++    private boolean watch6;
+ 
+     @Override
+     protected void onCreate(Bundle savedInstanceState) {
+@@ -50,13 +52,18 @@ public class OpenFwAppInstallerActivity extends AbstractGBActivity {
+         setContentView(R.layout.activity_open_fw_app_installer);
+         Button pickFileButton = findViewById(R.id.open_fw_installer_pick_button);
+         label = findViewById(R.id.open_fw_installer_no_device);
+-        label.setText(String.format(getString(R.string.open_fw_installer_select_file), device.getAliasOrName()));
++        watch6 = device.getDeviceCoordinator() instanceof RedmiWatch6Coordinator;
++        if (watch6) {
++            setTitle(R.string.watch6_import_title);
++        }
++        label.setText(getString(watch6 ? R.string.watch6_import_hint : R.string.open_fw_installer_select_file,
++                device.getAliasOrName()));
+ 
+         pickFileButton.setOnClickListener(view -> {
+             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+             intent.addCategory(Intent.CATEGORY_OPENABLE);
+             intent.setType("*/*");
+-            intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
++            intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, !watch6);
+             startActivityForResult(intent, READ_REQUEST_CODE);
+         });
+     }
+@@ -77,7 +84,8 @@ public class OpenFwAppInstallerActivity extends AbstractGBActivity {
+ 
+             final Intent startIntent = InstallLauncher.createIntent(this, device, files, Bundle.EMPTY);
+             if (startIntent == null) {
+-                label.setText(R.string.fwinstaller_file_not_compatible_to_device);
++                label.setText(watch6 ? R.string.watch6_import_invalid_file
++                        : R.string.fwinstaller_file_not_compatible_to_device);
+                 return;
+             }
+             startActivity(startIntent);
+diff --git a/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/adapter/GBDeviceAdapterv2.java b/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/adapter/GBDeviceAdapterv2.java
+index 039c61c..48914e5 100644
+--- a/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/adapter/GBDeviceAdapterv2.java
++++ b/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/adapter/GBDeviceAdapterv2.java
+@@ -103,6 +103,7 @@ import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSett
+ import nodomain.freeyourgadget.gadgetbridge.database.DBHandler;
+ import nodomain.freeyourgadget.gadgetbridge.database.DBHelper;
+ import nodomain.freeyourgadget.gadgetbridge.devices.DeviceCoordinator;
++import nodomain.freeyourgadget.gadgetbridge.devices.xiaomi.watches.RedmiWatch6Coordinator;
+ import nodomain.freeyourgadget.gadgetbridge.devices.DeviceManager;
+ import nodomain.freeyourgadget.gadgetbridge.devices.cards.DeviceCardLayout;
+ import nodomain.freeyourgadget.gadgetbridge.entities.DaoSession;
+@@ -494,8 +495,12 @@ public class GBDeviceAdapterv2 extends ListAdapter<GBDevice, GBDeviceAdapterv2.V
+         menu.getMenu().findItem(R.id.controlcenter_device_submenu_connect).setVisible(!deviceConnected);
+         menu.getMenu().findItem(R.id.controlcenter_device_submenu_disconnect).setVisible(deviceConnected);
+         menu.getMenu().findItem(R.id.controlcenter_device_submenu_show_details).setEnabled(showInfoIcon);
+-        menu.getMenu().findItem(R.id.controlcenter_device_submenu_installer).setEnabled(deviceConnected);
+-        menu.getMenu().findItem(R.id.controlcenter_device_submenu_installer).setVisible(showInstallerItem(device));
++        final MenuItem installer = menu.getMenu().findItem(R.id.controlcenter_device_submenu_installer);
++        installer.setEnabled(deviceConnected);
++        installer.setVisible(showInstallerItem(device));
++        if (device.getDeviceCoordinator() instanceof RedmiWatch6Coordinator) {
++            installer.setTitle(R.string.watch6_import_title);
++        }
+ 
+         menu.setOnMenuItemClickListener(new PopupMenu.OnMenuItemClickListener() {
+             @Override
 diff --git a/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/devices/xiaomi/XiaomiFWHelper.java b/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/devices/xiaomi/XiaomiFWHelper.java
-index b079346..388bab9 100644
+index b079346..b1132cd 100644
 --- a/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/devices/xiaomi/XiaomiFWHelper.java
 +++ b/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/devices/xiaomi/XiaomiFWHelper.java
-@@ -41,6 +41,7 @@ import java.util.regex.Pattern;
- import java.util.zip.ZipFile;
+@@ -16,6 +16,8 @@
+     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
+ package nodomain.freeyourgadget.gadgetbridge.devices.xiaomi;
+ 
++import static org.apache.commons.lang3.StringUtils.isNoneBlank;
++
+ import android.content.Context;
+ import android.graphics.Bitmap;
+ import android.net.Uri;
+@@ -29,8 +31,6 @@ import org.slf4j.Logger;
+ import org.slf4j.LoggerFactory;
+ 
+ import java.io.BufferedInputStream;
+-import java.io.File;
+-import java.io.FileOutputStream;
+ import java.io.IOException;
+ import java.io.InputStream;
+ import java.nio.ByteBuffer;
+@@ -38,9 +38,9 @@ import java.nio.ByteOrder;
+ import java.nio.charset.StandardCharsets;
+ import java.util.Locale;
+ import java.util.regex.Pattern;
+-import java.util.zip.ZipFile;
  
  import nodomain.freeyourgadget.gadgetbridge.GBApplication;
 +import nodomain.freeyourgadget.gadgetbridge.devices.xiaomi.watches.RedmiWatch6Coordinator;
  import nodomain.freeyourgadget.gadgetbridge.service.btle.BLETypeConversions;
  import nodomain.freeyourgadget.gadgetbridge.service.devices.xiaomi.XiaomiBitmapUtils;
  import nodomain.freeyourgadget.gadgetbridge.util.ArrayUtils;
-@@ -145,6 +146,12 @@ public class XiaomiFWHelper {
+@@ -52,6 +52,9 @@ import nodomain.freeyourgadget.gadgetbridge.util.ZipFileException;
+ 
+ public class XiaomiFWHelper {
+     private static final Logger LOG = LoggerFactory.getLogger(XiaomiFWHelper.class);
++    private static final int MAX_PACKAGE_BYTES = 128 * 1024 * 1024;
++    private static final int MAX_RPK_MANIFEST_BYTES = 1024 * 1024;
++    private static final int V2_PREVIEW_HEADER_BYTES = 12;
+     private static final byte[] WATCHFACE_V3_HEADER = new byte[]{0x00, 0x00, 0x06, 0x07, 0x00, 0x02, 0x00, 0x01};
+     // TODO use to determine translatable face name displayed in UI
+     private static final String[] FACE_LOCALE_BITMAP_LIST = new String[]{
+@@ -112,15 +115,13 @@ public class XiaomiFWHelper {
+             return;
+         }
+ 
+-        final int maxExpectedFileSize = 1024 * 1024 * 128; // 64MB
+-
+-        if (uriHelper.getFileSize() > maxExpectedFileSize) {
+-            LOG.warn("Firmware size is larger than the maximum expected file size of {}", maxExpectedFileSize);
++        if (uriHelper.getFileSize() > MAX_PACKAGE_BYTES) {
++            LOG.warn("Package exceeds {} bytes", MAX_PACKAGE_BYTES);
+             return;
+         }
+ 
+         try (final InputStream in = new BufferedInputStream(uriHelper.openInputStream())) {
+-            this.fw = FileUtils.readAll(in, maxExpectedFileSize);
++            this.fw = FileUtils.readAll(in, MAX_PACKAGE_BYTES);
+         } catch (final IOException e) {
+             LOG.error("Failed to read bytes from {}", uri, e);
+             return;
+@@ -145,6 +146,18 @@ public class XiaomiFWHelper {
          return typeRpk;
      }
  
 +    public boolean isCompatibleWithRedmiWatch6(final RedmiWatch6Coordinator coordinator) {
-+        return isValid() && (isRpk() || (isWatchface() && id != null && previewSize != null
++        if (!isValid()) {
++            return false;
++        }
++        if (isRpk()) {
++            return isNoneBlank(id, name, version) && versionCode > 0;
++        }
++        return isWatchface() && id != null && previewSize != null && hasWatchfacePreviewData()
 +                && (coordinator.getScreenSize().equals(previewSize)
-+                    || coordinator.getWatchfacePreviewSizes().contains(previewSize))));
++                    || coordinator.getWatchfacePreviewSizes().contains(previewSize));
 +    }
 +
      public String getDetails() {
          return name != null ? name : (version != null ? version : "UNKNOWN");
      }
-@@ -179,14 +186,14 @@ public class XiaomiFWHelper {
+@@ -179,14 +192,14 @@ public class XiaomiFWHelper {
      }
  
      private void parseBytes() {
@@ -69,7 +255,109 @@ index b079346..388bab9 100644
              assert version != null;
              valid = true;
              typeFirmware = true;
-@@ -440,7 +447,8 @@ public class XiaomiFWHelper {
+@@ -246,7 +259,7 @@ public class XiaomiFWHelper {
+     }
+ 
+     private String extractTranslatableString(final int tableOffset, final int tableSize) {
+-        if (tableOffset < 0 || tableSize < 0 || tableOffset + tableSize > fw.length) {
++        if (tableOffset < 0 || tableSize < Long.BYTES || tableOffset > fw.length - tableSize) {
+             LOG.error("i18n table out-of-bounds");
+             return null;
+         }
+@@ -268,9 +281,15 @@ public class XiaomiFWHelper {
+         }
+ 
+         int targetOffset = 0, targetSize = 0;
++        int remainingStringBytes = tableSize - 8 - localizationsCount * 4;
+         for (int i = 0; availableLocalizations != 0; i++) {
+             if ((availableLocalizations & 1L) != 0) {
+                 final int size = bb.getInt();
++                if (size < 0 || size > remainingStringBytes) {
++                    LOG.warn("Invalid watchface localization length");
++                    return null;
++                }
++                remainingStringBytes -= size;
+ 
+                 if (i < targetLocale) {
+                     targetOffset += size;
+@@ -280,14 +299,7 @@ public class XiaomiFWHelper {
+                     targetSize = size;
+                 }
+             }
+-            availableLocalizations >>= 1;
+-        }
+-
+-        if (bb.remaining() < targetOffset + targetSize) {
+-            LOG.error("cannot extract localization (at least {} bytes required, but only {} bytes remaining)",
+-                targetOffset + targetSize,
+-                bb.remaining());
+-            return null;
++            availableLocalizations >>>= 1;
+         }
+ 
+         bb.position(bb.position() + targetOffset);
+@@ -314,11 +326,21 @@ public class XiaomiFWHelper {
+         final int width = bb.getShort() & 0xffff;
+         final int height = bb.getShort() & 0xffff;
+         final int bitmapSize = bb.getInt();
++        final long pixels = (long) width * height;
++        if (bitmapSize <= 0 || bitmapSize > bb.remaining() || pixels == 0 || pixels > 2_000_000) {
++            LOG.warn("Invalid watchface preview size");
++            return null;
++        }
+ 
+         byte[] bitmapData = new byte[bitmapSize];
+         bb.get(bitmapData);
+ 
+         if (compressionType != 0) {
++            // Allow space for a palette and padding beyond four bytes per pixel.
++            if (bitmapData.length < 8 || (BLETypeConversions.toUint32(bitmapData, 4) >>> 4) > pixels * 8 + 1024) {
++                LOG.warn("Invalid compressed watchface preview size");
++                return null;
++            }
+             LOG.debug("Preview image compression type: {}", compressionType);
+             switch (compressionType) {
+                 case 4:
+@@ -347,8 +369,17 @@ public class XiaomiFWHelper {
+         );
+     }
+ 
++    private boolean hasWatchfacePreviewData() {
++        final int offset = findPreviewOffset();
++        if (offset == -1) {
++            return false;
++        }
++        final int bytes = BLETypeConversions.toUint32(fw, offset + 8);
++        return bytes > 0 && bytes <= fw.length - offset - V2_PREVIEW_HEADER_BYTES;
++    }
++
+     private int findPreviewOffset() {
+-        if (fw.length < 0x24 || fw[0] != (byte) 0x5A || fw[1] != (byte) 0xA5) {
++        if (fw == null || fw.length < 0x24 || fw[0] != (byte) 0x5A || fw[1] != (byte) 0xA5) {
+             LOG.debug("No preview available (not a v2 watchface)");
+             return -1;
+         }
+@@ -359,7 +390,7 @@ public class XiaomiFWHelper {
+             return -1;
+         }
+ 
+-        if (previewOffset + 12 > fw.length) {
++        if (previewOffset > fw.length - V2_PREVIEW_HEADER_BYTES) {
+             LOG.debug("No preview available (header out-of-bounds)");
+             return -1;
+         }
+@@ -370,8 +401,8 @@ public class XiaomiFWHelper {
+     private boolean parseAsRpk() {
+         try {
+             GBZipFile file = new GBZipFile(fw);
+-            String manifest = new String(file.getFileFromZip("manifest.json"));
+-            LOG.debug("RPK manifest: {}", manifest);
++            final String manifest = new String(file.getFileFromZip("manifest.json", MAX_RPK_MANIFEST_BYTES),
++                    StandardCharsets.UTF_8);
+             JSONObject json = new JSONObject(manifest);
+             id = json.getString("package");
+             name = json.getString("name");
+@@ -440,7 +471,8 @@ public class XiaomiFWHelper {
      }
  
      private boolean parseAsWatchfaceV3() {
@@ -79,6 +367,15 @@ index b079346..388bab9 100644
              LOG.warn("File header not a v3 watchface");
              return false;
          }
+@@ -448,7 +480,7 @@ public class XiaomiFWHelper {
+         name = new String(fw, 21, fw[20] & 0xff, StandardCharsets.UTF_8);
+ 
+         final int previewOffset = BLETypeConversions.toUint32(fw, 89);
+-        if (previewOffset > 0 && previewOffset + 9 <= fw.length && fw[previewOffset] == 1) {
++        if (previewOffset > 0 && previewOffset <= fw.length - 9 && fw[previewOffset] == 1) {
+             previewSize = new Size(
+                 BLETypeConversions.toUint16(fw, previewOffset + 5),
+                 BLETypeConversions.toUint16(fw, previewOffset + 7)
 diff --git a/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/devices/xiaomi/XiaomiInstallHandler.java b/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/devices/xiaomi/XiaomiInstallHandler.java
 index 8754a7b..7e85b7b 100644
 --- a/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/devices/xiaomi/XiaomiInstallHandler.java
@@ -136,6 +433,24 @@ index 8754a7b..7e85b7b 100644
          installActivity.setInstallEnabled(true);
      }
  
+diff --git a/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/devices/xiaomi/watches/RedmiWatch6Coordinator.java b/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/devices/xiaomi/watches/RedmiWatch6Coordinator.java
+index 9b7af9b..2b06d63 100644
+--- a/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/devices/xiaomi/watches/RedmiWatch6Coordinator.java
++++ b/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/devices/xiaomi/watches/RedmiWatch6Coordinator.java
+@@ -29,6 +29,13 @@ import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
+ 
+ /// #6518
+ public class RedmiWatch6Coordinator extends XiaomiCoordinator {
++    private static final Pattern AUTH_KEY = Pattern.compile("(?:0x)?[0-9a-fA-F]{32}");
++
++    @Override
++    public boolean validateAuthKey(final String authKey) {
++        return AUTH_KEY.matcher(authKey.trim()).matches();
++    }
++
+     @Override
+     public int getDeviceNameResource() {
+         return R.string.devicetype_redmi_watch_6;
 diff --git a/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/service/btbr/actions/WriteAction.java b/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/service/btbr/actions/WriteAction.java
 index ece71dc..069efb6 100644
 --- a/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/service/btbr/actions/WriteAction.java
@@ -221,49 +536,120 @@ index 00438eb..90ebf09 100644
          if (fwHelper.isFirmware()) {
              systemService.installFirmware(fwHelper);
          } else if (fwHelper.isWatchface()) {
+diff --git a/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/service/devices/xiaomi/services/XiaomiWatchfaceService.java b/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/service/devices/xiaomi/services/XiaomiWatchfaceService.java
+index c60fcfb..266be20 100644
+--- a/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/service/devices/xiaomi/services/XiaomiWatchfaceService.java
++++ b/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/service/devices/xiaomi/services/XiaomiWatchfaceService.java
+@@ -30,6 +30,7 @@ import java.util.UUID;
+ import nodomain.freeyourgadget.gadgetbridge.R;
+ import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEventAppInfo;
+ import nodomain.freeyourgadget.gadgetbridge.devices.xiaomi.XiaomiFWHelper;
++import nodomain.freeyourgadget.gadgetbridge.devices.xiaomi.watches.RedmiWatch6Coordinator;
+ import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
+ import nodomain.freeyourgadget.gadgetbridge.impl.GBDeviceApp;
+ import nodomain.freeyourgadget.gadgetbridge.proto.xiaomi.Watchface;
+@@ -253,7 +254,10 @@ public class XiaomiWatchfaceService extends AbstractXiaomiService implements Xia
+                 unsetDeviceBusy();
+ 
+                 if (success) {
+-                    setWatchface(fwHelper.getId());
++                    final GBDevice device = getSupport().getDevice();
++                    if (device != null && !(device.getDeviceCoordinator() instanceof RedmiWatch6Coordinator)) {
++                        setWatchface(fwHelper.getId());
++                    }
+                     requestWatchfaceList();
+                 }
+ 
+diff --git a/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/util/FileUtils.java b/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/util/FileUtils.java
+index a699b06..690ba96 100644
+--- a/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/util/FileUtils.java
++++ b/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/util/FileUtils.java
+@@ -314,7 +314,7 @@ public class FileUtils {
+      * @throws IOException when reading failed or when maxLen was exceeded
+      */
+     public static byte[] readAll(final InputStream in, final long maxLen) throws IOException {
+-        final ByteArrayOutputStream out = new ByteArrayOutputStream(Math.max(8192, (int) maxLen));
++        final ByteArrayOutputStream out = new ByteArrayOutputStream(8192);
+         final byte[] buf = new byte[8192];
+         int read;
+         long totalRead = 0;
+diff --git a/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/util/GBZipFile.java b/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/util/GBZipFile.java
+index 6d95cb1..1dfa6db 100644
+--- a/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/util/GBZipFile.java
++++ b/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/util/GBZipFile.java
+@@ -74,6 +74,10 @@ public class GBZipFile {
+      * @throws ZipFileException If the specified path does not exist or references a directory, or if some other I/O error occurs. In other words, if return value would otherwise be null.
+      */
+     public byte[] getFileFromZip(final String path) throws ZipFileException {
++        return getFileFromZip(path, Long.MAX_VALUE);
++    }
++
++    public byte[] getFileFromZip(final String path, final long maxBytes) throws ZipFileException {
+         try (InputStream is = new ByteArrayInputStream(zipBytes); ZipInputStream zipInputStream = new ZipInputStream(is)) {
+             ZipEntry zipEntry;
+             while ((zipEntry = zipInputStream.getNextEntry()) != null) {
+@@ -83,7 +87,7 @@ public class GBZipFile {
+                     throw new ZipFileException(String.format("Path in ZIP file is a directory: %s", path));
+                 }
+ 
+-                return readAllBytes(zipInputStream);
++                return FileUtils.readAll(zipInputStream, maxBytes);
+             }
+ 
+             throw new ZipFileException(String.format("Path in ZIP file was not found: %s", path));
 diff --git a/app/src/main/res/values-de/strings.xml b/app/src/main/res/values-de/strings.xml
-index 532a144..75ed6e6 100644
+index 532a144..2ac2b59 100644
 --- a/app/src/main/res/values-de/strings.xml
 +++ b/app/src/main/res/values-de/strings.xml
-@@ -4418,4 +4418,7 @@
+@@ -4418,4 +4418,11 @@
      <string name="pref_header_device_card">Gerätekarte</string>
      <string name="navigation_distance_left">%1$s übrig</string>
      <string name="navigation_eta">vor. Ankunft: %1$s</string>
 +    <string name="watch6_incompatible_package">Diese Datei kann auf der Redmi Watch 6 nicht installiert werden.</string>
 +    <string name="watch6_quick_app_info">Quick-App für Redmi Watch 6</string>
 +    <string name="watch6_package_confirm">Bestätige, dass diese Datei für die Redmi Watch 6 oder Redmi Watch 6 NFC (M2523W1) erstellt wurde. Die Vorschaugröße allein gibt keinen Aufschluss über das Uhrenmodell.</string>
++    <string name="watch6_import_title">Zifferblatt oder Quick-App installieren</string>
++    <string name="watch6_import_hint">Wähle eine .bin- oder .rpk-Datei für %1$s.</string>
++    <string name="watch6_import_invalid_file">Datei konnte nicht geöffnet werden. Wähle ein unterstütztes Zifferblatt (.bin) oder eine Quick-App (.rpk).</string>
++    <string name="watch6_auth_key_format">Gib die 32 Hex-Zeichen deines Watch-6-Schlüssels ein. Ein vorangestelltes 0x ist optional.</string>
  </resources>
 diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
-index c2c26b9..94f026d 100644
+index c2c26b9..261e310 100644
 --- a/app/src/main/res/values/strings.xml
 +++ b/app/src/main/res/values/strings.xml
-@@ -6709,4 +6709,7 @@
+@@ -6709,4 +6709,11 @@
      <string name="vendor_data_import_garmin_step_5">Select the zip file.</string>
      <string name="vendor_data_import_garmin_unknown_product">Garmin product %1$d</string>
      <string name="appmanager_everything_up_to_date_message">Everything is up to date</string>
 +    <string name="watch6_incompatible_package">This package cannot be installed on Redmi Watch 6.</string>
 +    <string name="watch6_quick_app_info">Quick app for Redmi Watch 6</string>
 +    <string name="watch6_package_confirm">Confirm that this file was made for Redmi Watch 6 or Redmi Watch 6 NFC (M2523W1). A matching preview size alone cannot identify the watch model.</string>
++    <string name="watch6_import_title">Install watchface or quick app</string>
++    <string name="watch6_import_hint">Choose one .bin or .rpk made for %1$s.</string>
++    <string name="watch6_import_invalid_file">File could not be opened. Choose one supported watchface (.bin) or quick app (.rpk).</string>
++    <string name="watch6_auth_key_format">Enter 32 hexadecimal characters from your Watch 6 key, optionally starting with 0x.</string>
  </resources>
 diff --git a/app/src/mainline/res/values/strings.xml b/app/src/mainline/res/values/strings.xml
-index 82d920d..5777570 100644
+index 82d920d..f655e83 100644
 --- a/app/src/mainline/res/values/strings.xml
 +++ b/app/src/mainline/res/values/strings.xml
-@@ -1,7 +1,7 @@
+@@ -1,8 +1,8 @@
  <?xml version="1.0" encoding="utf-8"?>
  <resources>
 -    <string translatable="false" name="pebble_content_provider">com.getpebble.android.provider</string>
 -    <string translatable="false" name="app_name">@string/application_name_generic</string>
+-    <string translatable="false" name="title_activity_controlcenter">@string/title_activity_controlcenter_generic</string>
 +    <string translatable="false" name="pebble_content_provider">nodomain.freeyourgadget.gadgetbridge.watch6.pebble</string>
 +    <string translatable="false" name="app_name">Codex Watch 6</string>
-     <string translatable="false" name="title_activity_controlcenter">@string/title_activity_controlcenter_generic</string>
++    <string translatable="false" name="title_activity_controlcenter">@string/app_name</string>
      <string translatable="false" name="about_activity_title">@string/about_activity_title_generic</string>
      <string translatable="false" name="about_description">@string/about_description_generic</string>
+     <string translatable="false" name="gadgetbridge_running">@string/gadgetbridge_running_generic</string>
 diff --git a/app/src/test/java/nodomain/freeyourgadget/gadgetbridge/devices/xiaomi/XiaomiInstallHandlerTest.java b/app/src/test/java/nodomain/freeyourgadget/gadgetbridge/devices/xiaomi/XiaomiInstallHandlerTest.java
-index 8551785..d963750 100644
+index 8551785..4d18723 100644
 --- a/app/src/test/java/nodomain/freeyourgadget/gadgetbridge/devices/xiaomi/XiaomiInstallHandlerTest.java
 +++ b/app/src/test/java/nodomain/freeyourgadget/gadgetbridge/devices/xiaomi/XiaomiInstallHandlerTest.java
-@@ -12,9 +12,13 @@ import org.junit.Rule;
+@@ -12,9 +12,14 @@ import org.junit.Rule;
  import org.junit.Test;
  import org.junit.rules.TemporaryFolder;
  
@@ -272,12 +658,13 @@ index 8551785..d963750 100644
  import java.io.IOException;
 +import java.nio.charset.StandardCharsets;
  import java.nio.file.Files;
++import java.util.Locale;
 +import java.util.zip.ZipEntry;
 +import java.util.zip.ZipOutputStream;
  
  import nodomain.freeyourgadget.gadgetbridge.R;
  import nodomain.freeyourgadget.gadgetbridge.activities.install.InstallActivity;
-@@ -23,6 +27,7 @@ import nodomain.freeyourgadget.gadgetbridge.devices.xiaomi.watches.MiBand10Coord
+@@ -23,6 +28,7 @@ import nodomain.freeyourgadget.gadgetbridge.devices.xiaomi.watches.MiBand10Coord
  import nodomain.freeyourgadget.gadgetbridge.devices.xiaomi.watches.MiBand8ActiveCoordinator;
  import nodomain.freeyourgadget.gadgetbridge.devices.xiaomi.watches.MiBand8Coordinator;
  import nodomain.freeyourgadget.gadgetbridge.devices.xiaomi.watches.MiBand9Coordinator;
@@ -285,7 +672,7 @@ index 8551785..d963750 100644
  import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
  import nodomain.freeyourgadget.gadgetbridge.test.TestBase;
  
-@@ -117,6 +122,51 @@ public class XiaomiInstallHandlerTest extends TestBase {
+@@ -117,6 +123,75 @@ public class XiaomiInstallHandlerTest extends TestBase {
          verify(activity).setInstallEnabled(true);
      }
  
@@ -312,28 +699,153 @@ index 8551785..d963750 100644
 +
 +    @Test
 +    public void redmiWatch6AcceptsFaceWithKnownPreview() throws IOException {
-+        final InstallActivity activity = validate(new RedmiWatch6Coordinator(), buildWatchface(259, 308));
++        final byte[] preview = new byte[259 * 308 * 4];
++        final InstallActivity activity = validate(new RedmiWatch6Coordinator(),
++                XiaomiFWHelperTest.buildWatchfaceV2(0, 0, 259, 308, preview));
 +
 +        verify(activity).setInstallConfirmation(getContext().getString(R.string.watch6_package_confirm));
 +        verify(activity).setInstallEnabled(true);
 +    }
 +
 +    @Test
++    public void redmiWatch6RejectsFaceWithoutPreviewPixels() throws IOException {
++        final InstallActivity activity = validate(new RedmiWatch6Coordinator(), buildWatchface(259, 308));
++
++        verify(activity).setInstallEnabled(false);
++        verify(activity, never()).setInstallEnabled(true);
++    }
++
++    @Test
 +    public void redmiWatch6AcceptsQuickAppWithConfirmation() throws IOException {
++        final InstallActivity activity = validate(new RedmiWatch6Coordinator(),
++                buildQuickApp("org.example.test", "Test", "1.0"));
++
++        verify(activity).setInstallConfirmation(getContext().getString(R.string.watch6_package_confirm));
++        verify(activity).setInstallEnabled(true);
++    }
++
++    @Test
++    public void redmiWatch6RejectsQuickAppWithBlankPackageName() throws IOException {
++        final InstallActivity activity = validate(new RedmiWatch6Coordinator(),
++                buildQuickApp(" ", "Test", "1.0"));
++
++        verify(activity).setInstallEnabled(false);
++        verify(activity, never()).setInstallEnabled(true);
++    }
++
++    private static byte[] buildQuickApp(final String id, final String name, final String version) throws IOException {
++        final String manifest = String.format(Locale.ROOT,
++                "{\"package\":\"%s\",\"name\":\"%s\",\"versionName\":\"%s\"}", id, name, version);
 +        final ByteArrayOutputStream contents = new ByteArrayOutputStream();
 +        try (ZipOutputStream zip = new ZipOutputStream(contents)) {
 +            zip.putNextEntry(new ZipEntry("manifest.json"));
-+            zip.write("{\"package\":\"org.example.test\",\"name\":\"Test\",\"versionName\":\"1.0\"}"
-+                    .getBytes(StandardCharsets.UTF_8));
++            zip.write(manifest.getBytes(StandardCharsets.UTF_8));
 +            zip.closeEntry();
 +        }
-+
-+        final InstallActivity activity = validate(new RedmiWatch6Coordinator(), contents.toByteArray());
-+
-+        verify(activity).setInstallConfirmation(any());
-+        verify(activity).setInstallEnabled(true);
++        return contents.toByteArray();
 +    }
 +
      private static byte[] buildWatchface(final int previewWidth, final int previewHeight) {
          return XiaomiFWHelperTest.buildWatchfaceV2(0, 0, previewWidth, previewHeight, new byte[0]);
      }
+diff --git a/app/src/test/java/nodomain/freeyourgadget/gadgetbridge/devices/xiaomi/watches/RedmiWatch6CoordinatorTest.java b/app/src/test/java/nodomain/freeyourgadget/gadgetbridge/devices/xiaomi/watches/RedmiWatch6CoordinatorTest.java
+new file mode 100644
+index 0000000..a68e01b
+--- /dev/null
++++ b/app/src/test/java/nodomain/freeyourgadget/gadgetbridge/devices/xiaomi/watches/RedmiWatch6CoordinatorTest.java
+@@ -0,0 +1,22 @@
++package nodomain.freeyourgadget.gadgetbridge.devices.xiaomi.watches;
++
++import static org.junit.Assert.assertFalse;
++import static org.junit.Assert.assertTrue;
++
++import org.junit.Test;
++
++public class RedmiWatch6CoordinatorTest {
++    private final RedmiWatch6Coordinator coordinator = new RedmiWatch6Coordinator();
++
++    @Test
++    public void acceptsSixteenByteHexKeys() {
++        assertTrue(coordinator.validateAuthKey("0123456789abcdef0123456789ABCDEF"));
++        assertTrue(coordinator.validateAuthKey(" 0x0123456789abcdef0123456789ABCDEF "));
++    }
++
++    @Test
++    public void rejectsInputThatCannotBeAnEncryptedWatchKey() {
++        assertFalse(coordinator.validateAuthKey("0123456789abcdef0123456789ABCDEG"));
++        assertFalse(coordinator.validateAuthKey("12345"));
++    }
++}
+diff --git a/app/src/test/java/nodomain/freeyourgadget/gadgetbridge/service/devices/xiaomi/services/XiaomiWatchfaceServiceTest.java b/app/src/test/java/nodomain/freeyourgadget/gadgetbridge/service/devices/xiaomi/services/XiaomiWatchfaceServiceTest.java
+new file mode 100644
+index 0000000..4930267
+--- /dev/null
++++ b/app/src/test/java/nodomain/freeyourgadget/gadgetbridge/service/devices/xiaomi/services/XiaomiWatchfaceServiceTest.java
+@@ -0,0 +1,67 @@
++package nodomain.freeyourgadget.gadgetbridge.service.devices.xiaomi.services;
++
++import static org.junit.Assert.assertEquals;
++import static org.mockito.ArgumentMatchers.any;
++import static org.mockito.ArgumentMatchers.anyString;
++import static org.mockito.Mockito.atLeastOnce;
++import static org.mockito.Mockito.doAnswer;
++import static org.mockito.Mockito.mock;
++import static org.mockito.Mockito.verify;
++import static org.mockito.Mockito.when;
++
++import org.junit.Test;
++import org.mockito.ArgumentCaptor;
++
++import java.util.List;
++
++import nodomain.freeyourgadget.gadgetbridge.devices.xiaomi.XiaomiCoordinator;
++import nodomain.freeyourgadget.gadgetbridge.devices.xiaomi.XiaomiFWHelper;
++import nodomain.freeyourgadget.gadgetbridge.devices.xiaomi.watches.MiBand9Coordinator;
++import nodomain.freeyourgadget.gadgetbridge.devices.xiaomi.watches.RedmiWatch6Coordinator;
++import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
++import nodomain.freeyourgadget.gadgetbridge.proto.xiaomi.XiaomiProto;
++import nodomain.freeyourgadget.gadgetbridge.service.devices.xiaomi.XiaomiConnectionSupport;
++import nodomain.freeyourgadget.gadgetbridge.service.devices.xiaomi.XiaomiSupport;
++
++public class XiaomiWatchfaceServiceTest {
++    @Test
++    public void watch6RefreshesInstalledFacesWithoutActivatingTheUpload() {
++        assertEquals(List.of(XiaomiWatchfaceService.CMD_WATCHFACE_INSTALL),
++                upload(new RedmiWatch6Coordinator()));
++    }
++
++    @Test
++    public void otherXiaomiDevicesCanStillActivateTheUpload() {
++        assertEquals(List.of(XiaomiWatchfaceService.CMD_WATCHFACE_INSTALL, XiaomiWatchfaceService.CMD_WATCHFACE_SET),
++                upload(new MiBand9Coordinator()));
++    }
++
++    private static List<Integer> upload(final XiaomiCoordinator coordinator) {
++        final XiaomiSupport support = mock(XiaomiSupport.class);
++        final XiaomiConnectionSupport connection = mock(XiaomiConnectionSupport.class);
++        final GBDevice device = mock(GBDevice.class);
++        when(device.getDeviceCoordinator()).thenReturn(coordinator);
++        when(support.getDevice()).thenReturn(device);
++        when(support.getConnectionSpecificSupport()).thenReturn(connection);
++        when(support.getDataUploadService()).thenReturn(mock(XiaomiDataUploadService.class));
++        doAnswer(call -> {
++            call.getArgument(1, Runnable.class).run();
++            return null;
++        }).when(connection).runOnQueue(anyString(), any(Runnable.class));
++        final XiaomiFWHelper file = mock(XiaomiFWHelper.class);
++        when(file.isValid()).thenReturn(true);
++        when(file.isWatchface()).thenReturn(true);
++        when(file.getId()).thenReturn("123456789");
++        when(file.getBytes()).thenReturn(new byte[64]);
++
++        final XiaomiWatchfaceService service = new XiaomiWatchfaceService(support);
++        service.installWatchface(file);
++        service.onUploadFinish(true);
++
++        verify(support).sendCommand("request watchface list", XiaomiWatchfaceService.COMMAND_TYPE,
++                XiaomiWatchfaceService.CMD_WATCHFACE_LIST);
++        final ArgumentCaptor<XiaomiProto.Command> commands = ArgumentCaptor.forClass(XiaomiProto.Command.class);
++        verify(support, atLeastOnce()).sendCommand(anyString(), commands.capture());
++        return commands.getAllValues().stream().map(XiaomiProto.Command::getSubtype).toList();
++    }
++}

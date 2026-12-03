@@ -27,7 +27,10 @@ fi
 if git -C "$source_dir" apply --reverse --check "$patch_file" 2>/dev/null; then
     printf 'Watch 6 patch is already applied in %s\n' "$source_dir"
 else
-    git -C "$source_dir" apply --check "$patch_file"
+    if ! git -C "$source_dir" apply --check "$patch_file"; then
+        printf 'Move the existing checkout at %s aside and run this script again to prepare fresh source.\n' "$source_dir" >&2
+        exit 1
+    fi
     git -C "$source_dir" apply "$patch_file"
     printf 'Applied Watch 6 patch in %s\n' "$source_dir"
 fi

@@ -49,6 +49,8 @@ jobs:
             --tests '*BluetoothNameTest' \
             --tests '*XiaomiFWHelperTest' \
             --tests '*XiaomiInstallHandlerTest' \
+            --tests '*RedmiWatch6CoordinatorTest' \
+            --tests '*XiaomiWatchfaceServiceTest' \
             --tests '*XiaomiRpkServiceTest' \
             --tests '*XiaomiSppProtocolV2Test' \
             :app:assembleMainlineDebug 2>&1 | tee "$RUNNER_TEMP/watch6-gradle.log"; then
@@ -69,7 +71,7 @@ jobs:
           "$tools/apksigner" verify "${apks[0]}"
           "$tools/aapt2" dump badging "${apks[0]}" > "$RUNNER_TEMP/watch6-badging.txt"
           grep -F "package: name='nodomain.freeyourgadget.gadgetbridge.watch6'" "$RUNNER_TEMP/watch6-badging.txt"
-          if grep -Fq "uses-permission: name='android.permission.INTERNET'" "$RUNNER_TEMP/watch6-badging.txt"; then
+          if grep -Fq "name='android.permission.INTERNET'" "$RUNNER_TEMP/watch6-badging.txt"; then
             echo '::error::The Watch 6 APK requests Android internet access.'
             exit 1
           fi

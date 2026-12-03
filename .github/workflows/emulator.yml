@@ -17,6 +17,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
@@ -57,12 +60,14 @@ jobs:
           shopt -s nullglob
           apks=(apk/*.apk)
           test "${#apks[@]}" -eq 1
-          package=nodomain.freeyourgadget.gadgetbridge.watch6
           adb_path="$ANDROID_HOME/platform-tools/adb"
           adb=("$adb_path" -s emulator-5554)
           "$adb_path" start-server
+          if [[ -c /dev/kvm && ! -w /dev/kvm ]]; then
+            sudo -n chgrp "$(id -gn)" /dev/kvm && sudo -n chmod g+rw /dev/kvm || true
+          fi
           accel=on
-          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]] || ! "$ANDROID_HOME/emulator/emulator" -accel-check; then
             accel=off
             export ANDROID_I_WANT_MY_TCG=yes
           fi
@@ -92,28 +97,12 @@ jobs:
             exit 1
           fi
           test "$("${adb[@]}" shell getprop ro.build.version.sdk | tr -d '\r')" = 35
-          "${adb[@]}" shell input keyevent KEYCODE_WAKEUP
-          "${adb[@]}" shell wm dismiss-keyguard
-          "${adb[@]}" install -g "${apks[0]}"
-          "${adb[@]}" shell pm path "$package" | grep '^package:'
-          launcher=$("${adb[@]}" shell cmd package resolve-activity --brief -a android.intent.action.MAIN \
-            -c android.intent.category.LAUNCHER "$package" | tr -d '\r' | tail -1)
-          [[ "$launcher" == "$package/"* ]]
-          "${adb[@]}" shell am start -W -n "$launcher" | tee "$RUNNER_TEMP/watch6-launch.log"
-          grep '^Status: ok' "$RUNNER_TEMP/watch6-launch.log"
-          for _ in {1..25}; do
-            resumed=$("${adb[@]}" shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' || true)
-            focused=$("${adb[@]}" shell dumpsys window | grep 'mCurrentFocus' || true)
-            if [[ "$resumed" == *"$package/"* || "$focused" == *"$package/"* ]]; then
-              echo '::notice::The Watch 6 APK installed on Android 15 and its activity reached the foreground.'
-              echo 'The Watch 6 APK installed on Android 15 and its activity reached the foreground.' >> "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
-            sleep 3
-          done
-          details=$(cat "$RUNNER_TEMP/watch6-launch.log"; printf '%s\n' "$resumed" "$focused";
-            "${adb[@]}" logcat -d -b crash -t 25 | grep -E 'FATAL|AndroidRuntime|Exception' | head -10 || true)
-          details=${details//%/%25}
-          details=${details//$'\n'/%0A}
-          echo "::error::The Watch 6 app did not reach the foreground after launch. ${details}"
-          exit 1
+          if ./scripts/smoke-test-android.sh "${apks[0]}" 2>&1 | tee "$RUNNER_TEMP/watch6-smoke.log"; then
+            echo 'The Watch 6 APK installed on Android 15 and its window reached the foreground.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            details=$(tail -12 "$RUNNER_TEMP/watch6-smoke.log")
+            details=${details//%/%25}
+            details=${details//$'\n'/%0A}
+            echo "::error::Android smoke test failed. ${details}"
+            exit 1
+          fi
