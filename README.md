@@ -4,7 +4,7 @@ Android-Dateiinstaller für die **Redmi Watch 6 / Watch 6 NFC (M2523W1)**, globa
 
 ## Android installieren und koppeln
 
-1. Unter **Actions → Android Watch 6 APK** den neuesten erfolgreichen Lauf öffnen, das Artefakt **codex-watch6-android** entpacken und die APK installieren. Die APK ist debug-signiert. Bei abweichender Signatur verlangt Android eine Neuinstallation. Das Löschen der Android-App entfernt ihre lokale Kopplungskonfiguration. [Builds](https://github.com/lolleon150705-sys/Codex-watch-/actions/workflows/android.yml)
+1. Unter **Actions → Android Watch 6 APK** den neuesten erfolgreichen Lauf öffnen, das Artefakt **codex-watch6-android** entpacken und die APK installieren. Die APK ist debug-signiert. Bei abweichender Signatur verlangt Android eine Neuinstallation. Das Löschen der Android-App entfernt ihre lokale Kopplungskonfiguration. [APK für watch6.2](https://github.com/lolleon150705-sys/Codex-watch-/actions/runs/47005153812/artifacts/15673350251)
 2. Die bestehende Kopplung in Mi Fitness behalten. Nach der Synchronisierung Mi Fitness in den Android-App-Einstellungen zwangsbeenden, damit die App die Bluetooth-Verbindung freigibt. Die Uhr gekoppelt lassen und nicht zurücksetzen.
 3. **Codex Watch 6** öffnen, den Zugriff auf Geräte in der Nähe erlauben und über **+** die `Redmi Watch 6` bzw. `Redmi Watch 6 NFC` wählen. Wenn Android die bestehende Bindung meldet, im Kopplungsdialog fortfahren.
 4. Den 16-Byte-Auth-Key dieser Uhr im maskierten Eingabefeld auf dem Telefon eingeben. Verwende 32 Hex-Zeichen (`0–9`, `a–f`, `A–F`), optional mit `0x` davor. Wenn dir der Auth-Key nicht lokal vorliegt, kann die App die Bluetooth-Verbindung noch nicht authentifizieren. Bei einem Verbindungsfehler zuerst prüfen, ob Mi Fitness wieder läuft. [Gadgetbridge-Hinweise zum Auth-Key](https://gadgetbridge.org/basics/pairing/huami-xiaomi-server/)
@@ -21,9 +21,9 @@ Verwende nur Dateien, die für die Standard-Watch-6 oder Watch 6 NFC erstellt wu
 | Prüfung | Stand |
 | --- | --- |
 | Upstream-Quelle und Watch-6-Erkennung | Der gepinnte Release-Commit enthält die Erkennung beider Bluetooth-Gerätenamen sowie die Übertragungsdienste für Watchfaces und RPK. |
-| GitHub Actions | Der Workflow prüft die Xiaomi-Tests, baut und signiert die APK und prüft Paketkennung und Berechtigungen. [Builds](https://github.com/lolleon150705-sys/Codex-watch-/actions/workflows/android.yml) |
+| GitHub Actions `2026.11.1-watch6.2` | Xiaomi-Tests, APK-Build, Signaturprüfung und Veröffentlichung des Build-Artefakts erfolgreich. [Build-Lauf](https://github.com/lolleon150705-sys/Codex-watch-/actions/runs/47005153812) |
 | Cloud-Build `2026.11.1-watch6.2` | 49 gezielte Tests bestanden. APK gebaut und Signatur, Paketkennung sowie fehlende Android-Internetberechtigung geprüft. |
-| Android-15-Emulator, erster Build | APK-Installation erfolgreich. Android meldete den Startversuch als erfolgreich. Ein ANR-Dialog der Systemoberfläche blockierte die Kontrolle des App-Fensters. [Emulator-Lauf](https://github.com/lolleon150705-sys/Codex-watch-/actions/runs/46997426938) |
+| Android-15-Emulator `2026.11.1-watch6.2` | GitHub-Artefakt installiert, APK-Prüfsumme verglichen und Willkommensbildschirm bei zwei Vordergrundprüfungen bestätigt. [Emulator-Lauf](https://github.com/lolleon150705-sys/Codex-watch-/actions/runs/47006085553) |
 | Redmi Watch 6, Firmware `3.200.085` | Kopplung, Anzeige eines importierten Zifferblatts und Start einer installierten Quick-App stehen auf der echten Uhr aus. |
 
 AstroBox-NG stellt öffentlich Protokollmodule bereit, führt das Android-Tauri-App-Modul aber als privat. Die Mi-Fitness-Mod und Notify sind keine quelloffenen Build-Grundlagen. Ein eigener Protokoll-Client wäre ein zusätzlicher Implementierungsweg, wenn der vorhandene Gadgetbridge-Transport auf der Ziel-Firmware scheitert. [AstroBox-NG Modulübersicht](https://github.com/AstralSightStudios/AstroBox-NG/blob/4d2e9324d6dbadb45d24b3d62f597096208067df/repos.xml)
